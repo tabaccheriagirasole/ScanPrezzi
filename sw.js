@@ -3,7 +3,7 @@
 const VERSION = 'scanprezzi-v1';
 const SHELL = [
   './',
-  './scan_prezzi.html',
+  './index.html',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
