@@ -3,7 +3,7 @@
   "short_name": "ScanPrezzi",
   "description": "Scansiona barcode e QR, consulta e aggiorna il listino prezzi.",
   "lang": "it",
-  "start_url": "./scan_prezzi.html",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
