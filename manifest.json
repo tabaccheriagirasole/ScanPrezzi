@@ -1,0 +1,17 @@
+{
+  "name": "ScanPrezzi – Listino e inventario",
+  "short_name": "ScanPrezzi",
+  "description": "Prezzi, giacenze e movimenti con scansione di codici a barre e QR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a3a3f",
+  "theme_color": "#0a3a3f",
+  "lang": "it",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
