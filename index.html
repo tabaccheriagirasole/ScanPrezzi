@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ScanPrezzi – Listino e inventario</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a3a3f">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<!-- Avvio rapido: i moduli di Firebase si scaricano subito, in parallelo alla pagina -->
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js">
+<style>
+:root{
+  --ink:#0a3a3f; --ink-2:#1f6b6b; --paper:#f1f6f6; --card:#ffffff; --line:#d8e3e3;
+  --muted:#5f7474; --gold:#ffbe28; --gold-ink:#3d2c00; --ok:#1c8a4a; --bad:#c23b2e;
+  --radius:14px;
+  font-family: system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:#0f2326;-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;padding-bottom:env(safe-area-inset-bottom)}
+button,input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+h1,h2{margin:0}
+.muted{color:var(--muted)}
+.err{color:var(--bad);min-height:1.3em;margin:.5rem 0 0;font-size:.95rem}
+
+/* ---------- barra superiore e schede ---------- */
+.top{position:sticky;top:0;z-index:10}
+header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:.7rem;
+  padding:calc(.5rem + env(safe-area-inset-top)) 1rem .5rem}
+header img{width:36px;height:36px;border-radius:9px}
+header .t{flex:1;min-width:0;line-height:1.15}
+header b{font-size:1.05rem;display:block}
+header small{color:#a9cfcf;display:flex;align-items:center;gap:.4rem;font-size:.8rem}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#e8a317}
+.dot.ok{background:#3ddc84}.dot.off{background:#e8a317}.dot.wait{background:#e8a317;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+header button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:999px;padding:.35rem .8rem;font-size:.9rem;cursor:pointer}
+.tabs{display:flex;background:var(--card);border-bottom:1px solid var(--line)}
+.tabs button{flex:1;padding:.85rem .5rem;background:none;border:0;border-bottom:3px solid transparent;font-weight:600;color:var(--muted);cursor:pointer}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--gold)}
+main{max-width:720px;margin:0 auto;padding:1rem}
+
+/* ---------- pulsanti e campi ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;border:1px solid var(--line);background:var(--card);
+  border-radius:12px;padding:.75rem 1.1rem;font-weight:600;cursor:pointer;min-height:46px;text-align:center}
+.btn.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:var(--gold-ink)}
+.btn.danger{color:var(--bad);border-color:#efc4c0}
+.btn.block{width:100%}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn:focus-visible,input:focus-visible,select:focus-visible,.tabs button:focus-visible,header button:focus-visible,.item:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.link{background:none;border:0;color:var(--ink-2);text-decoration:underline;cursor:pointer;padding:.4rem 0}
+input,select{width:100%;padding:.75rem .85rem;border:1px solid var(--line);border-radius:12px;background:#fff;min-height:46px}
+input[readonly]{background:#eef3f3;color:var(--muted)}
+label{display:block;font-weight:600;font-size:.92rem;margin:.8rem 0 .3rem}
+.row{display:flex;gap:.6rem}
+.row>*{flex:1}
+.row .fit{flex:0 0 auto}
+
+/* ---------- accesso ---------- */
+.login{min-height:100vh;display:grid;place-items:center;padding:1.2rem}
+.login .box{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.5rem}
+.login .logo{width:96px;height:96px;border-radius:22px;display:block;margin:0 auto 1rem;box-shadow:0 8px 24px rgba(10,58,63,.3)}
+.login h1{font-size:1.6rem;text-align:center}
+.login p.muted{text-align:center;margin:.3rem 0 1.2rem}
+.sep{text-align:center;color:var(--muted);margin:1rem 0 .4rem;font-size:.9rem}
+.login input{margin-top:.5rem}
+.login .row{margin-top:.7rem}
+
+/* ---------- scheda Scansiona ---------- */
+.scan-hero{background:var(--ink);color:#fff;border-radius:var(--radius);padding:1.4rem;text-align:center}
+.scan-hero p{margin:.3rem 0 1.1rem;color:#bfdcdc}
+.scan-hero .btn{width:100%;font-size:1.15rem;min-height:56px}
+.manual{margin-top:1rem;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1rem}
+.manual label{margin-top:0}
+
+/* ---------- listino ---------- */
+.summary{display:flex;gap:1.2rem;align-items:baseline;flex-wrap:wrap;margin:.2rem 0 .8rem}
+.summary strong{font-size:1.5rem}
+.toolbar{display:flex;gap:.6rem;margin-bottom:.8rem}
+.toolbar>*{flex:1}
+.toolbar .fit{flex:0 0 auto}
+.list{display:grid;gap:.5rem}
+.item{display:flex;align-items:center;gap:.8rem;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);
+  border-radius:var(--radius);padding:.8rem 1rem;cursor:pointer}
+.item .nm{flex:1;min-width:0}
+.item .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .nm span{color:var(--muted);font-size:.88rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .pr{font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.qty{min-width:3.2rem;text-align:center;font-weight:800;font-size:1.2rem;font-variant-numeric:tabular-nums;
+  padding:.25rem .55rem;border-radius:10px;background:#eaf6ef;color:var(--ok)}
+.qty.zero{background:#fbe9e7;color:var(--bad)}
+.empty{text-align:center;color:var(--muted);padding:2rem 1rem}
+
+/* ---------- movimenti ---------- */
+.today{background:var(--ink);color:#fff;border-radius:var(--radius);padding:1rem 1.2rem;margin-bottom:.8rem;display:flex;gap:1.6rem;flex-wrap:wrap}
+.today div{line-height:1.2}.today b{font-size:1.6rem;display:block}.today span{color:#bfdcdc;font-size:.88rem}
+.log{display:grid;gap:.4rem}
+.log div.r{display:flex;justify-content:space-between;gap:.8rem;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.6rem .9rem}
+.log small{color:var(--muted);display:block}
+.log .d{font-weight:800;font-variant-numeric:tabular-nums}
+.log .d.neg{color:var(--bad)} .log .d.pos{color:var(--ok)}
+
+/* ---------- finestre ---------- */
+.modal{position:fixed;inset:0;z-index:60;background:rgba(4,30,34,.55);display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:520px;max-height:92vh;overflow:auto;background:var(--card);border-radius:20px 20px 0 0;
+  padding:1.2rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom))}
+@media (min-width:640px){.modal{align-items:center}.sheet{border-radius:20px}}
+.sheet h2{font-size:1.25rem;margin-bottom:.2rem}
+.sheet .actions{display:grid;gap:.6rem;margin-top:1.1rem}
+.sheet .actions.two{grid-template-columns:1fr 1fr}
+.p-code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem;color:var(--ink-2);background:#e6f1f1;padding:.15rem .5rem;border-radius:6px;display:inline-block;word-break:break-all}
+.p-name{font-size:1.45rem;font-weight:800;line-height:1.15;margin-top:.6rem}
+.p-price{font-size:3.4rem;font-weight:900;line-height:1;margin:.8rem 0 .3rem;font-variant-numeric:tabular-nums;color:var(--ink)}
+.stock{margin-bottom:1rem;color:var(--muted)}
+.stock b{font-size:1.3rem;color:var(--ok)}
+.stock.zero b{color:var(--bad)}
+.sell-btn{min-height:80px;font-size:2rem;font-weight:900;letter-spacing:1px;background:var(--gold);border:0;color:var(--gold-ink);border-radius:18px;cursor:pointer;width:100%}
+.sell-btn:disabled{background:#e5e9e9;color:#9aa8a8;cursor:not-allowed}
+.chips{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.5rem}
+.chips button{flex:1;min-width:3.4rem;padding:.55rem;border:1px solid var(--line);border-radius:10px;background:#fff;font-weight:700;cursor:pointer}
+.tool{display:grid;gap:.6rem;margin-top:.6rem}
+.tool-pdf{border:1px solid var(--line);border-radius:12px;padding:.8rem;margin-top:.8rem}
+.tool-pdf label{display:flex;gap:.6rem;align-items:center;font-weight:500;margin:0 0 .7rem}
+.tool-pdf input{width:auto;min-height:0}
+.file-btn{font-size:1rem;margin:0}
+.file-btn input{display:none}
+
+/* ---------- scanner ---------- */
+#scanOverlay{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column}
+#reader{flex:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#reader video{width:100%!important;height:100%!important;object-fit:cover}
+.scan-bar{padding:1rem 1rem calc(1rem + env(safe-area-inset-bottom));background:#000;color:#fff;text-align:center}
+.scan-bar .btn:not(.gold){color:var(--ink)}
+.scan-bar p{margin:0 0 .7rem;color:#bfdcdc}
+
+/* ---------- avviso a comparsa ---------- */
+.toast{width:max-content;position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:90;
+  background:var(--ink);color:#fff;border-radius:14px;padding:.8rem 1rem;display:flex;gap:1rem;align-items:center;
+  max-width:calc(100% - 2rem);box-shadow:0 6px 24px rgba(0,0,0,.3)}
+.toast.bad{background:var(--bad)}
+.toast button{background:none;border:0;color:var(--gold);font-weight:800;cursor:pointer;padding:.2rem .4rem}
+@media (prefers-reduced-motion:no-preference){.sheet{animation:up .18s ease-out}@keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}}
+</style>
+</head>
+<body>
+
+<!-- ============ ACCESSO ============ -->
+<section id="viewLogin" class="login" hidden>
+  <div class="box">
+    <img class="logo" src="icon-192.png" alt="">
+    <h1>ScanPrezzi</h1>
+    <p class="muted">Listino, prezzi e inventario</p>
+    <button id="btnGoogle" class="btn primary block">Accedi con Google</button>
+    <div class="sep">oppure con email</div>
+    <input id="email" type="email" placeholder="Email" autocomplete="username">
+    <input id="pwd" type="password" placeholder="Password" autocomplete="current-password">
+    <div class="row">
+      <button id="btnLogin" class="btn">Accedi</button>
+      <button id="btnSignup" class="btn">Crea account</button>
+    </div>
+    <button id="btnReset" class="link">Password dimenticata?</button>
+    <p id="loginErr" class="err" role="alert"></p>
+  </div>
+</section>
+
+<!-- ============ APP ============ -->
+<section id="viewApp" hidden>
+  <div class="top">
+    <header>
+      <img src="icon-192.png" alt="">
+      <div class="t"><b>ScanPrezzi</b><small><span id="hCount">0 prodotti</span> · <span class="dot wait" id="hDot"></span><span id="hSync">Connessione…</span></small></div>
+      <button id="btnInstall" hidden>Installa</button>
+      <button id="btnLogout">Esci</button>
+    </header>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="Scan" aria-selected="true">Scansiona</button>
+      <button role="tab" data-tab="Inv" aria-selected="false">Listino</button>
+      <button role="tab" data-tab="Log" aria-selected="false">Movimenti</button>
+    </div>
+  </div>
+
+  <main>
+    <!-- Scansiona -->
+    <div id="tabScan">
+      <div class="scan-hero">
+        <h2>Scansiona un prodotto</h2>
+        <p>Inquadra il codice a barre o il QR: vedi subito prezzo e giacenza.</p>
+        <button id="btnScan" class="btn gold">Apri la fotocamera</button>
+      </div>
+      <div class="manual">
+        <label for="manualCode">Lettore USB o codice a mano</label>
+        <div class="row">
+          <input id="manualCode" autocomplete="off" placeholder="Es. 8001234567890">
+          <button id="btnManual" class="btn fit">Cerca</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Listino -->
+    <div id="tabInv" hidden>
+      <div class="summary" id="summary"></div>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Cerca per nome, codice o nota">
+      </div>
+      <div class="toolbar">
+        <select id="sortBy" aria-label="Ordina">
+          <option value="recent">Più recenti</option>
+          <option value="name">Nome A-Z</option>
+          <option value="price_asc">Prezzo crescente</option>
+          <option value="price_desc">Prezzo decrescente</option>
+          <option value="qty_asc">Giacenza minore</option>
+          <option value="qty_desc">Giacenza maggiore</option>
+        </select>
+      </div>
+      <div class="toolbar">
+        <button id="btnAdd" class="btn primary">Nuovo prodotto</button>
+        <button id="btnTools" class="btn">Strumenti</button>
+      </div>
+      <div id="list" class="list"></div>
+    </div>
+
+    <!-- Movimenti -->
+    <div id="tabLog" hidden>
+      <div id="today" class="today"></div>
+      <div id="log" class="log"></div>
+    </div>
+  </main>
+</section>
+
+<!-- ============ SCANNER ============ -->
+<div id="scanOverlay" hidden>
+  <div id="reader"></div>
+  <div class="scan-bar">
+    <p id="scanHint">Inquadra un codice a barre o un QR</p>
+    <button id="btnScanClose" class="btn block">Chiudi fotocamera</button>
+  </div>
+</div>
+
+<!-- ============ SCHEDA PRODOTTO (dopo la scansione) ============ -->
+<div id="mSheet" class="modal" hidden>
+  <div class="sheet" id="sheetBody"></div>
+</div>
+
+<!-- ============ NUOVO / MODIFICA PRODOTTO ============ -->
+<div id="mEdit" class="modal" hidden>
+  <div class="sheet">
+    <h2 id="eTitle">Nuovo prodotto</h2>
+    <label for="eCode">Codice a barre / QR</label>
+    <div class="row">
+      <input id="eCode" autocomplete="off" placeholder="Scansiona o digita">
+      <button id="eScan" class="btn fit" type="button">Scansiona</button>
+    </div>
+    <label for="eName">Nome prodotto</label>
+    <input id="eName" placeholder="Descrizione del prodotto" autocomplete="off">
+    <div class="row">
+      <div>
+        <label for="ePrice">Prezzo (€)</label>
+        <input id="ePrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00">
+      </div>
+      <div>
+        <label for="eQty">Quantità in magazzino</label>
+        <input id="eQty" type="number" min="0" step="1" inputmode="numeric" value="0">
+      </div>
+    </div>
+    <div class="chips" aria-label="Aggiungi alla quantità">
+      <button type="button" data-add="1">+1</button>
+      <button type="button" data-add="5">+5</button>
+      <button type="button" data-add="10">+10</button>
+      <button type="button" data-add="50">+50</button>
+      <button type="button" data-add="100">+100</button>
+    </div>
+    <label for="eNote">Categoria / note</label>
+    <input id="eNote" placeholder="Es. Scaffale A, IVA 22%…" autocomplete="off">
+    <p id="eErr" class="err" role="alert"></p>
+    <div class="actions">
+      <button id="eSave" class="btn primary">Salva</button>
+      <button id="eCancel" class="btn">Annulla</button>
+      <button id="eDelete" class="btn danger" hidden>Elimina questo prodotto</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ STRUMENTI ============ -->
+<div id="mTools" class="modal" hidden>
+  <div class="sheet">
+    <h2>Strumenti</h2>
+    <div class="tool-pdf">
+      <label><input id="pdfZero" type="checkbox" checked> Includi i prodotti esauriti (0 pezzi)</label>
+      <button id="tPdf" class="btn primary block">Scarica inventario in PDF</button>
+    </div>
+    <div class="tool">
+      <div class="row">
+        <button id="tCsv" class="btn">Esporta CSV</button>
+        <button id="tJson" class="btn">Esporta JSON</button>
+      </div>
+      <label class="btn file-btn" for="importFile">Importa da CSV o JSON
+        <input id="importFile" type="file" accept=".csv,.txt,.json">
+      </label>
+      <button id="tReset" class="btn danger">Svuota tutto il listino</button>
+      <button id="tClose" class="btn">Chiudi</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ CONFERMA ============ -->
+<div id="mConfirm" class="modal" hidden>
+  <div class="sheet">
+    <h2 id="cTitle"></h2>
+    <p id="cMsg" class="muted"></p>
+    <div class="actions two">
+      <button id="cNo" class="btn">Annulla</button>
+      <button id="cYes" class="btn primary">Conferma</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect,
+         signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut }
+  from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc,
+         onSnapshot, query, orderBy, limit, writeBatch, increment, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+/* ---------------- configurazione (invariata) ---------------- */
+const firebaseConfig = {
+  apiKey: "AIzaSyCWXr6gnj3Ij3BXpXDPLAq5yUPHa6ZwuUQ",
+  authDomain: "scanprezzi.firebaseapp.com",
+  projectId: "scanprezzi",
+  storageBucket: "scanprezzi.firebasestorage.app",
+  messagingSenderId: "184587803602",
+  appId: "1:184587803602:web:a7ac98e682d933a0d9060b",
+  measurementId: "G-K1S9E4KHD2"
+};
+// Stesso percorso dei dati della versione precedente: il listino esistente resta al suo posto.
+const APP_ID = "scanprezzi-default";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const money = n => new Intl.NumberFormat("it-IT", { style: "currency", currency: "EUR" }).format(n || 0);
+const norm = s => String(s ?? "").trim();
+// Confronto dei codici: senza maiuscole e senza zeri iniziali (EAN-13 / UPC-A letti dalla fotocamera possono differire di uno zero).
+const key = s => norm(s).toLowerCase().replace(/^0+/, "");
+const encodeDocId = code => btoa(String.fromCharCode(...new TextEncoder().encode(code))).replace(/\//g, "_").replace(/\+/g, "-");
+
+const app  = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+let db;
+try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+catch (e) { db = getFirestore(app); }
+
+let uid = null, unsubP = null, unsubM = null;
+let products = [];            // {code, name, price, note, qty, updatedAt}
+let byKey = new Map();
+let moves = [];
+const find = code => byKey.get(key(code)) || null;
+function setProducts(list) { products = list; byKey = new Map(list.map(p => [key(p.code), p])); }
+
+const userPath = () => ["artifacts", APP_ID, "users", uid];
+const colProducts = () => collection(db, ...userPath(), "products");
+const colMoves    = () => collection(db, ...userPath(), "movements");
+const prodDoc     = code => doc(db, ...userPath(), "products", encodeDocId(code));
+
+/* ---------------- copia locale: l'elenco compare subito all'apertura ---------------- */
+const CACHE_KEY = "sp_cache_v2", LEGACY_KEY = "scanprezzi_products_v1";
+let cache = null;
+try { cache = JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); } catch (e) {}
+const saveCache = () => { try { localStorage.setItem(CACHE_KEY, JSON.stringify({ uid, items: products })); } catch (e) {} };
+
+/* ---------------- avviso a comparsa ---------------- */
+let toastTimer;
+function toast(msg, undoLabel, undoFn, bad) {
+  const t = $("#toast");
+  t.className = "toast" + (bad ? " bad" : "");
+  t.innerHTML = `<span>${esc(msg)}</span>`;
+  if (undoFn) {
+    const b = document.createElement("button");
+    b.textContent = undoLabel || "Annulla";
+    b.onclick = () => { undoFn(); t.hidden = true; };
+    t.appendChild(b);
+  }
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.hidden = true, undoFn ? 7000 : 3500);
+}
+function askConfirm(title, msg, yesLabel, onYes, onNo) {
+  $("#cTitle").textContent = title; $("#cMsg").textContent = msg; $("#cYes").textContent = yesLabel || "Conferma";
+  $("#mConfirm").hidden = false;
+  $("#cYes").onclick = () => { $("#mConfirm").hidden = true; onYes && onYes(); };
+  $("#cNo").onclick  = () => { $("#mConfirm").hidden = true; onNo && onNo(); };
+}
+
+/* ---------------- accesso ---------------- */
+const authMsg = e => ({
+  "auth/invalid-credential":"Email o password errate.",
+  "auth/wrong-password":"Email o password errate.",
+  "auth/user-not-found":"Email o password errate.",
+  "auth/invalid-email":"Indirizzo email non valido.",
+  "auth/email-already-in-use":"Esiste già un account con questa email: usa Accedi.",
+  "auth/weak-password":"Password troppo corta: servono almeno 6 caratteri.",
+  "auth/missing-password":"Inserisci la password.",
+  "auth/too-many-requests":"Troppi tentativi: riprova tra qualche minuto.",
+  "auth/operation-not-allowed":"Metodo di accesso non abilitato in Firebase (Authentication → Metodo di accesso).",
+  "auth/unauthorized-domain":"Dominio non autorizzato: in Firebase vai su Authentication → Impostazioni → Domini autorizzati e aggiungi il tuo indirizzo github.io.",
+  "auth/network-request-failed":"Nessuna connessione a internet."
+}[e.code] || ("Errore: " + (e.message || e.code)));
+
+$("#btnGoogle").onclick = async () => {
+  $("#loginErr").textContent = "";
+  try { await signInWithPopup(auth, new GoogleAuthProvider()); }
+  catch (e) {
+    if (e.code === "auth/popup-blocked") return signInWithRedirect(auth, new GoogleAuthProvider());
+    if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") $("#loginErr").textContent = authMsg(e);
+  }
+};
+$("#btnLogin").onclick = async () => {
+  $("#loginErr").textContent = "";
+  try { await signInWithEmailAndPassword(auth, $("#email").value.trim(), $("#pwd").value); }
+  catch (e) { $("#loginErr").textContent = authMsg(e); }
+};
+$("#btnSignup").onclick = async () => {
+  $("#loginErr").textContent = "";
+  try { await createUserWithEmailAndPassword(auth, $("#email").value.trim(), $("#pwd").value); }
+  catch (e) { $("#loginErr").textContent = authMsg(e); }
+};
+$("#btnReset").onclick = async () => {
+  const em = $("#email").value.trim();
+  if (!em) { $("#loginErr").textContent = "Scrivi prima la tua email."; return; }
+  try { await sendPasswordResetEmail(auth, em); $("#loginErr").textContent = "Ti abbiamo inviato un'email per reimpostare la password."; }
+  catch (e) { $("#loginErr").textContent = authMsg(e); }
+};
+$("#btnLogout").onclick = () => signOut(auth);
+
+function showLogin() { $("#viewApp").hidden = true; $("#viewLogin").hidden = false; }
+function showApp()   { $("#viewLogin").hidden = true; $("#viewApp").hidden = false; }
+
+// Se l'ultima volta eri dentro, l'app si apre subito con l'elenco salvato, senza attendere la rete.
+if (cache && Array.isArray(cache.items)) { setProducts(cache.items); showApp(); renderAll(); }
+
+onAuthStateChanged(auth, user => {
+  unsubP && unsubP(); unsubM && unsubM();
+  if (user && user.isAnonymous) { signOut(auth); return; }      // la vecchia "sessione rapida" non serve più
+  if (!user) {
+    uid = null; setProducts([]); moves = []; cache = null;
+    try { localStorage.removeItem(CACHE_KEY); } catch (e) {}
+    showLogin(); return;
+  }
+  uid = user.uid;
+  if (cache && cache.uid !== uid) { setProducts([]); renderAll(); }
+  showApp();
+  setSync("wait");
+  unsubP = onSnapshot(colProducts(), { includeMetadataChanges: true }, snap => {
+    // Se la copia sul dispositivo è vuota ma abbiamo già l'elenco, aspetta i dati veri dal cloud.
+    if (snap.metadata.fromCache && snap.empty && products.length) return;
+    const list = [];
+    snap.forEach(d => {
+      const x = d.data();
+      if (x && x.code) list.push({ code: String(x.code), name: String(x.name || ""), price: Number(x.price || 0),
+        note: String(x.note || ""), qty: Number(x.qty || 0), updatedAt: Number(x.updatedAt || 0) });
+    });
+    setProducts(list); saveCache(); renderAll();
+    if (snap.metadata.hasPendingWrites) setSync("wait", "In attesa di invio");
+    else if (snap.metadata.fromCache) setSync(navigator.onLine ? "wait" : "off");
+    else { setSync("ok"); offerLegacy(); }
+  }, err => {
+    setSync("off", "Non sincronizzato");
+    toast(err.code === "permission-denied"
+      ? "Firestore ha negato l'accesso: controlla le regole di sicurezza."
+      : "Impossibile leggere i dati dal cloud.", null, null, true);
+  });
+  unsubM = onSnapshot(query(colMoves(), orderBy("ts", "desc"), limit(300)), snap => {
+    moves = snap.docs.map(d => d.data({ serverTimestamps: "estimate" }));
+    renderMoves();
+  }, () => {});
+  focusManual();
+});
+
+function setSync(state, label) {
+  const names = { ok: "Sincronizzato", wait: "Sincronizzazione…", off: "Offline" };
+  $("#hDot").className = "dot " + state;
+  $("#hSync").textContent = label || names[state];
+}
+window.addEventListener("online",  () => uid && setSync("wait"));
+window.addEventListener("offline", () => uid && setSync("off"));
+
+/* ---------------- schede ---------------- */
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
+  ["Scan", "Inv", "Log"].forEach(n => $("#tab" + n).hidden = (n !== b.dataset.tab));
+  if (b.dataset.tab === "Scan") focusManual();
+});
+function focusManual() {
+  if (!matchMedia("(pointer:coarse)").matches) setTimeout(() => $("#manualCode").focus(), 50);
+}
+
+/* ---------------- suono ---------------- */
+let actx;
+function beep(isNew) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === "suspended") actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.type = "sine";
+    o.frequency.setValueAtTime(isNew ? 660 : 980, t);
+    if (isNew) o.frequency.setValueAtTime(880, t + .08);
+    g.gain.setValueAtTime(.15, t); g.gain.exponentialRampToValueAtTime(.001, t + .18);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(t + .19);
+  } catch (e) {}
+}
+
+/* ---------------- librerie caricate solo quando servono ---------------- */
+const loaded = {};
+const loadScript = src => loaded[src] || (loaded[src] = new Promise((res, rej) => {
+  const s = document.createElement("script"); s.src = src; s.onload = res;
+  s.onerror = () => { delete loaded[src]; rej(new Error("Caricamento non riuscito: " + src)); };
+  document.head.appendChild(s);
+}));
+const QR_SRC  = "https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js";
+const PDF_SRC = ["https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+                 "https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"];
+// A pagina pronta, in un momento libero, si prepara lo scanner: il primo avvio della fotocamera è più veloce.
+(window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => loadScript(QR_SRC).catch(() => {}));
+
+/* ---------------- movimenti di magazzino ---------------- */
+function writeMove(batch, p, delta, type, qtyAfter) {
+  batch.set(doc(colMoves()), {
+    code: p.code, name: p.name, delta, type, qtyAfter, price: Number(p.price) || 0, ts: serverTimestamp()
+  });
+}
+function changeQty(p, delta, type) {
+  if (!uid) { toast("Connessione in corso: riprova tra un attimo.", null, null, true); return; }
+  const b = writeBatch(db);
+  b.update(prodDoc(p.code), { qty: increment(delta), updatedAt: Date.now() });
+  writeMove(b, p, delta, type, (p.qty || 0) + delta);
+  // Non si attende la conferma del server: l'app resta veloce anche con rete lenta.
+  b.commit().catch(e => toast("Operazione non riuscita: " + e.message, null, null, true));
+}
+
+/* ---------------- scheda prodotto / VENDI ---------------- */
+function handleCode(raw) {
+  const code = norm(raw);
+  if (!code) return;
+  const p = find(code);
+  beep(!p);
+  p ? showProduct(p) : showUnknown(code);
+}
+function showProduct(p) {
+  $("#toast").hidden = true;
+  const out = (p.qty || 0) <= 0;
+  $("#sheetBody").innerHTML = `
+    <span class="p-code">${esc(p.code)}</span>
+    <div class="p-name">${esc(p.name)}</div>
+    ${p.note ? `<div class="muted">${esc(p.note)}</div>` : ""}
+    <div class="p-price">${money(p.price)}</div>
+    <div class="stock ${out ? "zero" : ""}"><b>${p.qty || 0}</b> ${out ? "esaurito: nessun pezzo da vendere" : ((p.qty === 1) ? "pezzo disponibile" : "pezzi disponibili")}</div>
+    <button id="spSell" class="sell-btn" ${out ? "disabled" : ""}>VENDI</button>
+    <div class="actions two">
+      <button id="spEdit" class="btn">Modifica</button>
+      <button id="spClose" class="btn">Chiudi</button>
+    </div>`;
+  $("#mSheet").hidden = false;
+  $("#spSell").onclick = () => {
+    const cur = find(p.code) || p;
+    if ((cur.qty || 0) <= 0) return;
+    changeQty(cur, -1, "vendita");
+    const left = (cur.qty || 0) - 1;
+    closeSheet();
+    toast(`Venduto: ${cur.name} (restano ${left})`, "Annulla", () => changeQty(find(cur.code) || cur, +1, "annullo"));
+  };
+  $("#spEdit").onclick = () => { closeSheet(true); openEdit(p); };
+  $("#spClose").onclick = () => closeSheet();
+}
+function showUnknown(code) {
+  $("#toast").hidden = true;
+  $("#sheetBody").innerHTML = `
+    <h2>Codice non trovato</h2>
+    <p><span class="p-code">${esc(code)}</span></p>
+    <p class="muted">Questo codice non è ancora nel listino.</p>
+    <div class="actions">
+      <button id="unkAdd" class="btn primary">Aggiungi al listino</button>
+      <button id="unkClose" class="btn">Chiudi</button>
+    </div>`;
+  $("#mSheet").hidden = false;
+  $("#unkAdd").onclick = async () => { closeSheet(true); await closeScanner(); openEdit(null, code); };
+  $("#unkClose").onclick = () => closeSheet();
+}
+function closeSheet(keepScanner) {
+  $("#mSheet").hidden = true;
+  if (!keepScanner) resumeScan();
+  if (!scanOpen) { $("#manualCode").value = ""; focusManual(); }
+}
+$("#btnManual").onclick = () => { const v = $("#manualCode").value; $("#manualCode").value = ""; handleCode(v); };
+$("#manualCode").addEventListener("keydown", e => { if (e.key === "Enter") $("#btnManual").click(); });
+
+/* ---------------- scanner ---------------- */
+let scanner = null, scanCb = null, scanOpen = false, lastCode = "", lastTs = 0, formScan = false;
+function resumeScan() {
+  if (scanOpen && scanner && scanCb === handleCode) { try { scanner.resume(); } catch (e) {} }
+}
+async function openScanner(cb, hint) {
+  scanCb = cb; scanOpen = true;
+  $("#scanHint").textContent = hint || "Inquadra un codice a barre o un QR";
+  $("#scanOverlay").hidden = false;
+  try {
+    await loadScript(QR_SRC);
+    if (!scanOpen) return;                                   // chiuso mentre si caricava
+    scanner = new Html5Qrcode("reader", { experimentalFeatures: { useBarCodeDetectorIfSupported: true }, verbose: false });
+    await scanner.start(
+      { facingMode: "environment" },
+      { fps: 12, qrbox: (w, h) => ({ width: Math.floor(Math.min(w * 0.9, 460)), height: Math.floor(Math.min(h * 0.4, 220)) }) },
+      onDecode, () => {}
+    );
+  } catch (e) {
+    await closeScanner();
+    toast("Fotocamera non disponibile: consenti l'accesso alla fotocamera nel browser.", null, null, true);
+  }
+}
+function onDecode(text) {
+  const now = Date.now();
+  if (text === lastCode && now - lastTs < 2000) { lastTs = now; return; }
+  lastCode = text; lastTs = now;
+  if (navigator.vibrate) navigator.vibrate(60);
+  if (scanCb === handleCode) { try { scanner.pause(true); } catch (e) {} handleCode(text); }
+  else { const cb = scanCb; closeScanner().then(() => cb(text)); }
+}
+async function closeScanner() {
+  scanOpen = false; $("#scanOverlay").hidden = true;
+  if (scanner) {
+    try { await scanner.stop(); } catch (e) {}
+    try { scanner.clear(); } catch (e) {}
+    scanner = null;
+  }
+}
+$("#btnScan").onclick = () => openScanner(handleCode);
+$("#btnScanClose").onclick = async () => {
+  await closeScanner();
+  if (formScan) { formScan = false; $("#mEdit").hidden = false; } else focusManual();
+};
+
+/* ---------------- listino ---------------- */
+function sorted(list, how) {
+  const a = list.slice();
+  const by = {
+    name: (x, y) => x.name.localeCompare(y.name, "it"),
+    price_asc: (x, y) => x.price - y.price,
+    price_desc: (x, y) => y.price - x.price,
+    qty_asc: (x, y) => (x.qty || 0) - (y.qty || 0),
+    qty_desc: (x, y) => (y.qty || 0) - (x.qty || 0),
+    recent: (x, y) => (y.updatedAt || 0) - (x.updatedAt || 0)
+  };
+  return a.sort(by[how] || by.recent);
+}
+function renderAll() {
+  $("#hCount").textContent = `${products.length} ${products.length === 1 ? "prodotto" : "prodotti"}`;
+  renderList(); renderMoves();
+}
+function renderList() {
+  const q = $("#search").value.trim().toLowerCase();
+  const shown = sorted(products.filter(p => !q || p.name.toLowerCase().includes(q) || p.code.toLowerCase().includes(q) || p.note.toLowerCase().includes(q)), $("#sortBy").value);
+  const pieces = products.reduce((s, p) => s + (p.qty || 0), 0);
+  const value  = products.reduce((s, p) => s + (p.qty || 0) * (p.price || 0), 0);
+  $("#summary").innerHTML = products.length
+    ? `<span><strong>${pieces}</strong> pezzi</span><span><strong>${products.length}</strong> prodotti</span>${value ? `<span><strong>${money(value)}</strong> di valore</span>` : ""}`
+    : "";
+  $("#list").innerHTML = shown.length ? shown.map(p => `
+    <button class="item" data-code="${esc(p.code)}">
+      <div class="nm"><b>${esc(p.name)}</b><span>${esc(p.code)}${p.note ? " · " + esc(p.note) : ""}</span></div>
+      <div class="pr">${money(p.price)}</div>
+      <div class="qty ${(p.qty || 0) <= 0 ? "zero" : ""}">${p.qty || 0}</div>
+    </button>`).join("")
+    : `<div class="empty">${products.length ? "Nessun risultato." : "Nessun prodotto: tocca “Nuovo prodotto” oppure scansiona un codice per iniziare."}</div>`;
+}
+$("#list").onclick = e => { const b = e.target.closest(".item"); if (b) { const p = find(b.dataset.code); if (p) showProduct(p); } };
+$("#search").oninput = renderList;
+$("#sortBy").onchange = renderList;
+
+/* ---------------- movimenti ---------------- */
+const whenOf = r => (r.ts && r.ts.toDate ? r.ts.toDate() : new Date())
+  .toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+function renderMoves() {
+  const label = { vendita: "Venduto", carico: "Carico", rettifica: "Rettifica", annullo: "Vendita annullata" };
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  let n = 0, tot = 0;
+  for (const r of moves) {
+    const d = r.ts && r.ts.toDate ? r.ts.toDate() : new Date();
+    if (d < start) continue;
+    if (r.type === "vendita") { n++; tot += r.price || 0; }
+    if (r.type === "annullo") { n--; tot -= r.price || 0; }
+  }
+  $("#today").innerHTML = `<div><b>${n}</b><span>pezzi venduti oggi</span></div><div><b>${money(tot)}</b><span>incasso di oggi</span></div>`;
+  $("#log").innerHTML = moves.length ? moves.map(r => `
+    <div class="r"><span>${esc(r.name)}<small>${label[r.type] || esc(r.type)}${(r.type === "vendita" || r.type === "annullo") && r.price ? " · " + money(r.price) : ""} · ${whenOf(r)}</small></span>
+      <span class="d ${r.delta < 0 ? "neg" : "pos"}">${r.delta > 0 ? "+" : ""}${r.delta}</span></div>`).join("")
+    : `<div class="empty">Ancora nessun movimento.</div>`;
+}
+
+/* ---------------- nuovo / modifica prodotto ---------------- */
+let editP = null;
+function openEdit(p, code) {
+  $("#toast").hidden = true;
+  editP = p || null;
+  $("#eTitle").textContent = p ? "Modifica prodotto" : "Nuovo prodotto";
+  $("#eCode").value = p ? p.code : (code || ""); $("#eCode").readOnly = !!p; $("#eScan").hidden = !!p;
+  $("#eName").value = p ? p.name : "";
+  $("#ePrice").value = p ? Number(p.price).toFixed(2) : "";
+  $("#eQty").value = p ? (p.qty || 0) : 0;
+  $("#eNote").value = p ? p.note : "";
+  $("#eErr").textContent = "";
+  $("#eDelete").hidden = !p;
+  $("#mEdit").hidden = false;
+  if (!p && code && !matchMedia("(pointer:coarse)").matches) $("#eName").focus();
+}
+const closeEdit = () => { $("#mEdit").hidden = true; editP = null; resumeScan(); };
+$("#btnAdd").onclick = () => openEdit(null);
+$("#eCancel").onclick = closeEdit;
+$("#eScan").onclick = async () => {
+  formScan = true; $("#mEdit").hidden = true;
+  await openScanner(c => { formScan = false; $("#eCode").value = c; $("#mEdit").hidden = false; }, "Inquadra il codice da associare");
+};
+$("#mEdit").addEventListener("click", e => {
+  const b = e.target.closest(".chips button");
+  if (b) $("#eQty").value = (parseInt($("#eQty").value, 10) || 0) + Number(b.dataset.add);
+});
+$("#eSave").onclick = () => {
+  const code = norm($("#eCode").value), name = norm($("#eName").value), note = norm($("#eNote").value);
+  const price = parseFloat(String($("#ePrice").value).replace(",", "."));
+  const qty = parseInt($("#eQty").value, 10);
+  const err = m => { $("#eErr").textContent = m; };
+  if (!uid) return err("Connessione in corso: riprova tra un attimo.");
+  if (!code) return err("Inserisci il codice a barre o scansionalo.");
+  if (!name) return err("Scrivi il nome del prodotto.");
+  if (isNaN(price) || price < 0) return err("Inserisci un prezzo valido.");
+  if (!Number.isInteger(qty) || qty < 0) return err("La quantità deve essere un numero intero, zero o più.");
+  if (!editP && find(code)) return err(`Questo codice esiste già: “${find(code).name}”. Aprilo dal listino per modificarlo.`);
+  const target = editP ? editP.code : code;
+  const b = writeBatch(db);
+  b.set(prodDoc(target), { code: target, name, price, note, qty, updatedAt: Date.now() }, { merge: true });
+  const delta = qty - (editP ? (editP.qty || 0) : 0);
+  if (delta !== 0) writeMove(b, { code: target, name, price }, delta, delta > 0 ? "carico" : "rettifica", qty);
+  b.commit().catch(e => toast("Salvataggio non riuscito: " + e.message, null, null, true));
+  closeEdit();
+  toast(`Salvato: ${name} (${money(price)})`);
+};
+$("#eDelete").onclick = () => {
+  if (!editP) return;
+  const p = editP;
+  askConfirm("Elimina prodotto", `Vuoi eliminare “${p.name}” (${p.code}) dal listino?`, "Elimina", () => {
+    const b = writeBatch(db); b.delete(prodDoc(p.code));
+    b.commit().catch(e => toast("Eliminazione non riuscita: " + e.message, null, null, true));
+    closeEdit(); toast("Prodotto eliminato.");
+  });
+};
+
+/* ---------------- strumenti: PDF, CSV, JSON, importa, svuota ---------------- */
+$("#btnTools").onclick = () => $("#mTools").hidden = false;
+$("#tClose").onclick = () => $("#mTools").hidden = true;
+$("#mTools").addEventListener("click", e => { if (e.target.id === "mTools") $("#mTools").hidden = true; });
+["mEdit"].forEach(id => $("#" + id).addEventListener("click", e => { if (e.target.id === id) closeEdit(); }));
+
+function download(blob, ext) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `listino_scanprezzi_${new Date().toISOString().slice(0, 10)}.${ext}`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$("#tCsv").onclick = () => {
+  if (!products.length) return toast("Il listino è vuoto: niente da esportare.", null, null, true);
+  const q = s => `"${String(s || "").replace(/"/g, '""')}"`;
+  const rows = ["codice;nome;prezzo;note;quantita"].concat(sorted(products, "name").map(p =>
+    `${p.code};${q(p.name)};${Number(p.price).toFixed(2).replace(".", ",")};${q(p.note)};${p.qty || 0}`));
+  download(new Blob(["\uFEFF" + rows.join("\n") + "\n"], { type: "text/csv;charset=utf-8;" }), "csv");
+  toast("Backup CSV scaricato.");
+};
+$("#tJson").onclick = () => {
+  if (!products.length) return toast("Il listino è vuoto: niente da esportare.", null, null, true);
+  download(new Blob([JSON.stringify(products, null, 2)], { type: "application/json" }), "json");
+  toast("Backup JSON scaricato.");
+};
+
+function csvLine(line, sep) {
+  const out = []; let cur = "", inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (inQ) { if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; } else cur += c; }
+    else if (c === '"') inQ = true;
+    else if (c === sep) { out.push(cur); cur = ""; }
+    else cur += c;
+  }
+  out.push(cur);
+  return out.map(s => s.trim());
+}
+$("#importFile").onchange = ev => {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const text = String(e.target.result).replace(/^\uFEFF/, "");
+      let items = [];
+      if (file.name.toLowerCase().endsWith(".json")) {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) items = parsed.filter(i => i && i.code && i.name && !isNaN(parseFloat(i.price)))
+          .map(i => ({ code: i.code, name: i.name, price: parseFloat(i.price), note: i.note || "", qty: i.qty === undefined ? null : parseInt(i.qty, 10) }));
+      } else {
+        text.split(/\r?\n/).filter(l => l.trim()).forEach((line, idx) => {
+          const cols = csvLine(line, line.includes(";") ? ";" : ",");
+          if (cols.length < 3) return;
+          if (idx === 0 && cols[0].toLowerCase().includes("codice")) return;
+          const price = parseFloat(cols[2].replace(",", "."));
+          const qty = cols[4] !== undefined && cols[4] !== "" ? parseInt(cols[4], 10) : null;
+          if (cols[0] && cols[1] && !isNaN(price)) items.push({ code: cols[0], name: cols[1], price, note: cols[3] || "", qty });
+        });
+      }
+      if (!items.length) return toast("Nessun prodotto valido trovato nel file.", null, null, true);
+      bulkUpsert(items, `Importati ${items.length} prodotti.`);
+      $("#mTools").hidden = true;
+    } catch (err) {
+      console.error(err);
+      toast("Errore durante l'importazione del file.", null, null, true);
+    }
+    ev.target.value = "";
+  };
+  reader.readAsText(file);
+};
+// Importazione: il prezzo, il nome e le note si aggiornano; la quantità solo se il file la contiene.
+function bulkUpsert(items, okMessage) {
+  if (!uid) return toast("Connessione in corso: riprova tra un attimo.", null, null, true);
+  const base = Date.now(), jobs = [];
+  for (let s = 0; s < items.length; s += 200) {
+    const b = writeBatch(db);
+    items.slice(s, s + 200).forEach((it, i) => {
+      const code = norm(it.code), ex = find(code), target = ex ? ex.code : code;
+      const data = { code: target, name: norm(it.name), price: Number(it.price), note: norm(it.note), updatedAt: base + s + i };
+      if (Number.isInteger(it.qty) && it.qty >= 0) {
+        data.qty = it.qty;
+        const prev = ex ? (ex.qty || 0) : 0;
+        if (it.qty !== prev) writeMove(b, { code: target, name: data.name, price: data.price }, it.qty - prev, "rettifica", it.qty);
+      }
+      b.set(prodDoc(target), data, { merge: true });
+    });
+    jobs.push(b.commit());
+  }
+  Promise.all(jobs).catch(e => toast("Errore durante il salvataggio: " + e.message, null, null, true));
+  toast(okMessage);
+}
+$("#tReset").onclick = () => {
+  if (!products.length) return toast("Il listino è già vuoto.");
+  $("#mTools").hidden = true;
+  askConfirm("Svuota il listino", "Tutti i prodotti del tuo account verranno eliminati definitivamente. I movimenti già registrati restano nello storico. Vuoi procedere?", "Svuota tutto", () => {
+    const list = products.slice(), jobs = [];
+    for (let s = 0; s < list.length; s += 400) {
+      const b = writeBatch(db);
+      list.slice(s, s + 400).forEach(p => b.delete(prodDoc(p.code)));
+      jobs.push(b.commit());
+    }
+    Promise.all(jobs).catch(e => toast("Errore durante lo svuotamento: " + e.message, null, null, true));
+    toast("Listino svuotato.");
+  });
+};
+
+/* ---------------- PDF dell'inventario ---------------- */
+$("#tPdf").onclick = async () => {
+  if (!products.length) return toast("Il listino è vuoto: niente da stampare.", null, null, true);
+  $("#mTools").hidden = true;
+  try { await loadScript(PDF_SRC[0]); await loadScript(PDF_SRC[1]); }   // in ordine: prima jsPDF, poi il plugin per le tabelle
+  catch (e) { return toast("Impossibile caricare lo strumento PDF: controlla la connessione.", null, null, true); }
+  makePdf($("#pdfZero").checked);
+};
+function makePdf(includeZero) {
+  const { jsPDF } = window.jspdf;
+  const rows = sorted(products.filter(p => includeZero || (p.qty || 0) > 0), "name");
+  if (!rows.length) return toast("Nessun prodotto da stampare.");
+  const m = n => money(n).replace(/\u00a0/g, " ");
+  const hasNote = rows.some(p => p.note);
+  const cols = [
+    { h: "Prodotto",  v: p => p.name },
+    { h: "Codice",    v: p => p.code },
+    hasNote && { h: "Note", v: p => p.note },
+    { h: "Prezzo",    v: p => m(p.price), r: true },
+    { h: "Quantità",  v: p => String(p.qty || 0), r: true },
+    { h: "Valore",    v: p => m((p.qty || 0) * p.price), r: true }
+  ].filter(Boolean);
+  const qtyIdx = cols.findIndex(c => c.h === "Quantità");
+  const totQty = rows.reduce((s, p) => s + (p.qty || 0), 0);
+  const totVal = rows.reduce((s, p) => s + (p.qty || 0) * p.price, 0);
+  const now = new Date();
+
+  const pdf = new jsPDF({ unit: "mm", format: "a4" });
+  pdf.setFontSize(18); pdf.setTextColor(10, 58, 63);
+  pdf.text("Inventario ScanPrezzi", 14, 18);
+  pdf.setFontSize(10); pdf.setTextColor(100);
+  pdf.text("Aggiornato al " + now.toLocaleString("it-IT", { dateStyle: "long", timeStyle: "short" }), 14, 25);
+
+  const body = rows.map(p => cols.map((c, k) => {
+    const v = c.v(p);
+    return k === qtyIdx && (p.qty || 0) <= 0 ? { content: v, styles: { textColor: [194, 59, 46], fontStyle: "bold" } } : v;
+  }));
+  const ts = { fillColor: [255, 190, 40], textColor: [61, 44, 0], fontStyle: "bold" };
+  const foot = [[{ content: "TOTALE", colSpan: qtyIdx, styles: ts }, { content: String(totQty), styles: ts }, { content: m(totVal), styles: ts }]];
+  const colStyles = {};
+  cols.forEach((c, k) => { if (c.r) colStyles[k] = { halign: "right" }; });
+
+  pdf.autoTable({
+    startY: 30, head: [cols.map(c => c.h)], body, foot, showFoot: "lastPage",
+    styles: { fontSize: 9.5, cellPadding: 2.2 },
+    headStyles: { fillColor: [10, 58, 63], textColor: 255 },
+    alternateRowStyles: { fillColor: [241, 246, 246] },
+    columnStyles: colStyles,
+    didParseCell: d => { if (d.section !== "body" && colStyles[d.column.index]) d.cell.styles.halign = "right"; }
+  });
+
+  const pages = pdf.internal.getNumberOfPages();
+  const w = pdf.internal.pageSize.getWidth(), h = pdf.internal.pageSize.getHeight();
+  for (let p = 1; p <= pages; p++) {
+    pdf.setPage(p); pdf.setFontSize(9); pdf.setTextColor(130);
+    pdf.text(`Pagina ${p} di ${pages}`, w - 14, h - 8, { align: "right" });
+  }
+  const pad = n => String(n).padStart(2, "0");
+  pdf.save(`inventario-scanprezzi-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.pdf`);
+}
+
+/* ---------------- prodotti salvati solo sul telefono (vecchia "sessione rapida") ---------------- */
+let legacyAsked = false;
+function offerLegacy() {
+  if (legacyAsked) return; legacyAsked = true;
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem(LEGACY_KEY) || "[]"); } catch (e) {}
+  const fresh = (Array.isArray(arr) ? arr : []).filter(p => p && p.code && p.name && !isNaN(parseFloat(p.price)) && !find(p.code))
+    .map(p => ({ code: p.code, name: p.name, price: parseFloat(p.price), note: p.note || "", qty: null }));
+  const done = tag => { try { const v = localStorage.getItem(LEGACY_KEY); localStorage.removeItem(LEGACY_KEY); if (v) localStorage.setItem(LEGACY_KEY + tag, v); } catch (e) {} };
+  if (!fresh.length) { if (arr.length) done("_gia_nel_cloud"); return; }
+  askConfirm("Prodotti salvati su questo telefono",
+    `Ho trovato ${fresh.length} prodotti salvati solo su questo dispositivo (senza account). Vuoi aggiungerli al tuo listino nel cloud?`,
+    "Aggiungi", () => { bulkUpsert(fresh, `Aggiunti ${fresh.length} prodotti al listino.`); done("_importato"); }, () => done("_ignorato"));
+}
+
+/* ---------------- installazione come app ---------------- */
+let deferredInstall = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredInstall = e; $("#btnInstall").hidden = false; });
+$("#btnInstall").onclick = async () => {
+  if (!deferredInstall) return;
+  deferredInstall.prompt();
+  try { await deferredInstall.userChoice; } catch (e) {}
+  deferredInstall = null; $("#btnInstall").hidden = true;
+};
+window.addEventListener("appinstalled", () => { $("#btnInstall").hidden = true; toast("App installata."); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
